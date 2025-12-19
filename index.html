@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 投資決策 Pro (真實數據版)</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root { --bg-dark: #010409; --card-bg: #161b22; --accent: #238636; }
+        body { background-color: var(--bg-dark); color: #e6edf3; font-family: sans-serif; }
+        .card { background-color: var(--card-bg); border: 1px solid #30363d; border-radius: 12px; }
+        .loading-spinner { display: none; }
+        .trend-up { color: #39d353; }
+        .prob-bar { height: 8px; border-radius: 4px; background: #2f81f7; transition: width 0.6s ease; }
+    </style>
+</head>
+<body class="p-3">
+
+<div class="container" style="max-width: 450px;">
+    <div class="card p-3 mb-3 text-center">
+        <h5 class="mb-3">AI 股票預測儀表板</h5>
+        <div class="input-group">
+            <input type="text" id="symbol" class="form-control bg-dark text-white border-secondary" placeholder="輸入美股代號 (如 AAPL)">
+            <button class="btn btn-success" onclick="fetchData()">開始分析</button>
+        </div>
+        <small class="text-secondary mt-2">數據來源: Polygon.io (15分鐘延遲)</small>
+    </div>
+
+    <div id="loader" class="text-center my-4 loading-spinner">
+        <div class="spinner-border text-success"></div>
+        <p class="mt-2">正在抓取實時數據與計算均線...</p>
+    </div>
+
+    <div id="content" style="display: none;">
+        <div class="card p-3 mb-2 text-center">
+            <h2 id="res-symbol">--</h2>
+            <div class="h4 trend-up" id="res-price">$0.00</div>
+            <div class="row mt-2">
+                <div class="col-6 border-end">今日開市: <span id="res-open">--</span></div>
+                <div class="col-6">今日收市: <span id="res-close">--</span></div>
+            </div>
+        </div>
+
+        <div class="card p-3 mb-2">
+            <div class="row text-center">
+                <div class="col-6 mb-2 small text-secondary">50天線 (SMA50)</div>
+                <div class="col-6 mb-2 small text-secondary">200天線 (SMA200)</div>
+                <div class="col-6 h6" id="res-sma50">--</div>
+                <div class="col-6 h6" id="res-sma200">--</div>
+                <hr class="my-2 border-secondary">
+                <div class="col-6 small text-secondary">前日波幅</div>
+                <div class="col-6 small text-secondary">前二日波幅</div>
+                <div class="col-6 h6" id="res-v1">--</div>
+                <div class="col-6 h6" id="res-v2">--</div>
+            </div>
+        </div>
+
+        <div class="card p-3 mb-2 border-primary">
+            <div class="text-center mb-2 small">AI 建議買賣價</div>
+            <div class="d-flex justify-content-around h5 mb-3">
+                <span class="text-success">買入: <span id="res-buy">--</span></span>
+                <span class="text-danger">賣出: <span id="res-sell">--</span></span>
+            </div>
+            <div class="p-2 bg-dark rounded text-center small" id="res-advice">--</div>
+        </div>
+
+        <div class="card p-3">
+            <h6 class="mb-3">上升目標達成機率</h6>
+            <div class="d-flex justify-content-between mb-1 small"><span>+3% 機會</span><span id="p3-txt">--</span></div>
+            <div class="bg-secondary rounded mb-3"><div id="p3-bar" class="prob-bar" style="width: 0%"></div></div>
+            
+            <div class="d-flex justify-content-between mb-1 small"><span>+5% 機會</span><span id="p5-txt">--</span></div>
+            <div class="bg-secondary rounded mb-3"><div id="p5-bar" class="prob-bar" style="width: 0%"></div></div>
+
+            <div class="d-flex justify-content-between mb-1 small"><span>+10% 機會</span><span id="p10-txt">--</span></div>
+            <div class="bg-secondary rounded"><div id="p10-bar" class="prob-bar" style="width: 0%; background: #f85149;"></div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+// !!! 請在這裡填入你的 API KEY !!!
+const API_KEY = 'tDAhUDP8eul4oAJE88Fz2m1nlaKlFqzD'; 
+
+async function fetchData() {
+    const sym = document.getElementById('symbol').value.toUpperCase().trim();
+    if (!sym) return alert("請輸入股票代號");
+
+    document.getElementById('loader').style.display = 'block';
+    document.getElementById('content').style.display = 'none';
+
+    try {
+        // 抓取最近 300 天數據
+        const url = `https://api.polygon.io/v2/aggs/ticker/${sym}/range/1/day/2024-01-01/2025-12-31?adjusted=true&sort=desc&limit=300&apiKey=${API_KEY}`;
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (!data.results) throw new Error("找不到該股票或 API 限制");
+
+        const res = data.results;
+        const currentPrice = res[0].c;
+
+        // 計算均線
+        const getSMA = (p) => res.slice(0, p).reduce((a, b) => a + b.c, 0) / p;
+        const sma50 = getSMA(50);
+        const sma200 = getSMA(200);
+
+        // 更新 UI
+        document.getElementById('res-symbol').innerText = sym;
+        document.getElementById('res-price').innerText = "$" + currentPrice.toFixed(2);
+        document.getElementById('res-open').innerText = res[0].o.toFixed(2);
+        document.getElementById('res-close').innerText = res[0].c.toFixed(2);
+        document.getElementById('res-sma50').innerText = sma50.toFixed(2);
+        document.getElementById('res-sma200').innerText = sma200.toFixed(2);
+        document.getElementById('res-v1').innerText = (res[1].h - res[1].l).toFixed(2);
+        document.getElementById('res-v2').innerText = (res[2].h - res[2].l).toFixed(2);
+
+        // AI 建議與機率模擬
+        document.getElementById('res-buy').innerText = "$" + (currentPrice * 0.985).toFixed(2);
+        document.getElementById('res-sell').innerText = "$" + (currentPrice * 1.05).toFixed(2);
+        
+        let score = currentPrice > sma50 ? 60 : 30;
+        if (sma50 > sma200) score += 20;
+
+        updateBar('p3', score);
+        updateBar('p5', Math.floor(score * 0.6));
+        updateBar('p10', Math.floor(score * 0.2));
+
+        document.getElementById('res-advice').innerText = currentPrice > sma50 ? "趨勢向上，建議回調時買入" : "低於均線，建議觀望";
+
+        document.getElementById('loader').style.display = 'none';
+        document.getElementById('content').style.display = 'block';
+    } catch (e) {
+        alert("錯誤: " + e.message);
+        document.getElementById('loader').style.display = 'none';
+    }
+}
+
+function updateBar(id, val) {
+    document.getElementById(id + '-txt').innerText = val + "%";
+    document.getElementById(id + '-bar').style.width = val + "%";
+}
+</script>
+</body>
+</html>
